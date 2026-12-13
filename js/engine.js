@@ -1,4 +1,4 @@
-// NovaTopia V0.1 — 純邏輯引擎（無 DOM，Node 可測）
+// NovaTopia V0.2 — 純邏輯引擎（無 DOM，Node 可測）
 // 玩家與 AI 共用同一套 action：move / attack / attackBase / produce / tech / upgrade / teleport / endTurn
 
 import { BOARD, UNITS, TECH_BY_ID, TERRAIN, DIFFICULTY } from './data.js';

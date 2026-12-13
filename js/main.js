@@ -1,11 +1,11 @@
-// NovaTopia V0.1 — UI 主程式
+// NovaTopia V0.2 — UI 主程式（A2 帥氣版美術）
 import { BOARD, COLORS, RACES, UNITS, TECH, TECH_BY_ID } from './data.js';
 import {
   createGame, applyAction, reachable, income, supplyCap, supplyUsed, hasTech,
   playerBases, manhattan, unitRange, canHit, serialize, deserialize, upgradeCost, MAX_TURN,
 } from './engine.js';
 import { aiTakeTurn } from './ai.js';
-import { drawBoard, colorHex } from './render.js';
+import { drawBoard, drawUnitIcon, colorHex } from './render.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'novatopia-save-v1';
@@ -13,6 +13,7 @@ let state = null;
 let selectedUnitId = null, selectedBaseId = null, teleportMode = false;
 let startChoice = { race: 'swarm', color: 'purple' };
 let aiBusy = false;
+let effects = []; // 攻擊特效（純呈現，不進存檔）
 
 // ---------- 開局畫面 ----------
 function buildStartScreen() {
@@ -21,18 +22,29 @@ function buildStartScreen() {
   for (const race of Object.values(RACES)) {
     const el = document.createElement('div');
     el.className = 'raceCard' + (startChoice.race === race.id ? ' selected' : '');
-    el.innerHTML = `<div class="emblem" style="background:${race.accent}">${race.name[0]}</div>
+    el.innerHTML = `<canvas class="raceArt" width="240" height="118"></canvas>
       <div class="rname">${race.name}</div><div class="rtag">${race.tagline}</div>
       <div class="rdesc">${race.desc}</div>`;
     el.onclick = () => { startChoice.race = race.id; buildStartScreen(); };
     cards.appendChild(el);
+    const ac = el.querySelector('.raceArt').getContext('2d');
+    ac.fillStyle = race.id === 'swarm' ? '#1d3a34' : '#1d2a4a';
+    ac.fillRect(0, 0, 240, 118);
+    ac.fillStyle = race.id === 'swarm' ? 'rgba(104,48,160,0.55)' : 'rgba(77,216,230,0.18)';
+    ac.beginPath(); ac.ellipse(120, 104, 130, 26, 0, 0, Math.PI * 2); ac.fill();
+    const fc = colorHex(startChoice.color);
+    drawUnitIcon(ac, race.basic, 62, 62, 92, fc, 800);
+    drawUnitIcon(ac, race.id === 'swarm' ? 'giant' : 'colossus', 172, 60, 104, fc, 800);
   }
   const human = document.createElement('div');
   human.className = 'raceCard locked';
-  human.innerHTML = `<div class="emblem" style="background:#6e82a0">鐵</div>
+  human.innerHTML = `<canvas class="raceArt" width="240" height="118"></canvas>
     <div class="rname">鐵星殖民軍</div><div class="rtag">機甲 · 炮火 · 防守</div>
     <div class="rdesc">敬請期待</div>`;
   cards.appendChild(human);
+  const hc = human.querySelector('.raceArt').getContext('2d');
+  hc.fillStyle = '#232a42'; hc.fillRect(0, 0, 240, 118);
+  drawUnitIcon(hc, 'interceptor', 120, 60, 104, '#6e82a0', 800);
 
   const row = $('colorRow');
   row.innerHTML = '';
@@ -82,7 +94,9 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 
 function currentView() {
-  const view = { size: canvas.width, time: performance.now(), selectedUnitId, selectedBaseId };
+  const now = performance.now();
+  effects = effects.filter(e => now - e.start < e.dur);
+  const view = { size: canvas.width, time: now, selectedUnitId, selectedBaseId, effects };
   const u = selectedUnit();
   if (u && state.current === 0 && !teleportMode) {
     if (!u.moved) view.reachable = reachable(state, u);
@@ -171,10 +185,37 @@ function handleCell(x, y) {
   refresh();
 }
 
+function snapshotUnits() {
+  return new Map(state.units.map(u => [u.id, { x: u.x, y: u.y, hp: u.hp + u.shield, type: u.type }]));
+}
+function spawnHitEffects(before) {
+  const now = performance.now();
+  for (const [id, b] of before) {
+    const nowU = state.units.find(u => u.id === id);
+    if (!nowU) effects.push({ kind: 'boom', x: b.x, y: b.y, start: now, dur: 550, color: '#ff9a3c' });
+    else if (nowU.hp + nowU.shield < b.hp - 0.01)
+      effects.push({ kind: 'hit', x: nowU.x, y: nowU.y, start: now, dur: 420 });
+  }
+}
 function act(action) {
   const before = state.log.length;
+  const beforeUnits = snapshotUnits();
+  const attacker = action.unitId ? state.units.find(u => u.id === action.unitId) : null;
+  const targetUnit = action.targetId ? state.units.find(u => u.id === action.targetId) : null;
+  const targetBase = action.baseId !== undefined ? state.bases.find(b => b.id === action.baseId) : null;
   const r = applyAction(state, 0, action);
   if (!r.ok) { toast(r.error); return false; }
+  if (attacker && (targetUnit || targetBase)) {
+    const tg = targetUnit || targetBase, now = performance.now();
+    if (attacker.type === 'baneling')
+      effects.push({ kind: 'boom', x: tg.x, y: tg.y, start: now, dur: 650, color: '#9dff57' });
+    else if (UNITS[attacker.type].range > 1 || UNITS[attacker.type].air)
+      effects.push({ kind: 'shot', x: attacker.x, y: attacker.y, tx: tg.x, ty: tg.y, start: now, dur: 380,
+        color: state.players[0].race === 'swarm' ? '#9dff57' : '#4dd8e6' });
+    else
+      effects.push({ kind: 'slash', x: tg.x, y: tg.y, start: now, dur: 380 });
+  }
+  spawnHitEffects(beforeUnits);
   for (const entry of state.log.slice(before))
     if (entry.pid === 0) toast(entry.text);
   save();
@@ -290,7 +331,9 @@ $('btnEnd').onclick = async () => {
   if (state.winner !== null) return;
   aiBusy = true; refresh();
   await new Promise(r => setTimeout(r, 650));
+  const beforeAi = snapshotUnits();
   aiTakeTurn(state, 1);
+  spawnHitEffects(beforeAi);
   aiBusy = false;
   save(); refresh(); checkEnd();
   if (state.winner === null) toast(`第 ${state.turn} 回合，收入 +${income(state, 0)} 星礦`);

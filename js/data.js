@@ -1,4 +1,4 @@
-// NovaTopia《星拓戰記》V0.1 — 靜態資料（種族 / 兵種 / 技能樹 / 地形）
+// NovaTopia《星拓戰記》V0.2 — 靜態資料（種族 / 兵種 / 技能樹 / 地形）
 
 export const BOARD = 19;
 

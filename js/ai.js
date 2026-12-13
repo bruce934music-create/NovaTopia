@@ -1,4 +1,4 @@
-// NovaTopia V0.1 — AI（與玩家共用 applyAction，保證不下非法指令）
+// NovaTopia V0.2 — AI（與玩家共用 applyAction，保證不下非法指令）
 
 import { UNITS, TECH, DIFFICULTY } from './data.js';
 import {
