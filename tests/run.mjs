@@ -1,0 +1,189 @@
+// NovaTopia V0.1 邏輯測試：node tests/run.mjs
+import assert from 'node:assert';
+import {
+  createGame, applyAction, reachable, income, supplyCap, supplyUsed,
+  calcDamage, serialize, deserialize, isCreep, MAX_TURN,
+} from '../js/engine.js';
+import { aiTakeTurn } from '../js/ai.js';
+import { UNITS } from '../js/data.js';
+
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('ok -', name); };
+const fresh = (opts = {}) => createGame({ seed: 42, races: ['swarm', 'council'], ...opts });
+
+test('開局狀態：19x19、9 座基地、7 中立含星核、開局單位數量', () => {
+  const s = fresh();
+  assert.equal(s.terrain.length, 19);
+  assert.equal(s.bases.length, 9);
+  assert.equal(s.bases.filter(b => b.owner === null).length, 7);
+  assert.equal(s.bases.filter(b => b.core).length, 1);
+  assert.equal(s.units.filter(u => u.owner === 0).length, 2); // 2 利爪蟲
+  assert.equal(s.units.filter(u => u.owner === 1).length, 1); // 1 武士
+  assert.equal(s.units.filter(u => u.owner === -1).length, 7); // 中立守衛
+  assert.equal(s.players[0].crystals, 8);
+});
+
+test('地形 180 度旋轉對稱（公平）', () => {
+  const s = fresh();
+  for (let y = 0; y < 19; y++) for (let x = 0; x < 19; x++)
+    assert.equal(s.terrain[y][x], s.terrain[18 - y][18 - x]);
+});
+
+test('移動：四方向、地形消耗、水域不可進（地面）', () => {
+  const s = fresh();
+  const claw = s.units.find(u => u.owner === 0);
+  const dist = reachable(s, claw);
+  assert.ok(dist.size > 10);
+  for (const c of dist.values()) assert.ok(c.cost <= 5); // 移動4 + 菌毯1
+  // 人造水域擋路
+  const s2 = fresh();
+  const u = s2.units.find(x => x.owner === 0);
+  u.x = 9; u.y = 12;
+  s2.terrain[11][9] = 'water'; s2.terrain[12][8] = 'water';
+  s2.terrain[12][10] = 'water'; s2.terrain[13][9] = 'water';
+  const d2 = reachable(s2, u);
+  assert.equal(d2.size, 1); // 被水包圍只能原地
+  // 森林消耗 2
+  const s3 = fresh();
+  const u3 = s3.units.find(x => x.owner === 1); // 武士移動3
+  u3.x = 9; u3.y = 12;
+  for (let y = 0; y < 19; y++) s3.terrain[y].fill('forest');
+  const d3 = reachable(s3, u3);
+  assert.ok([...d3.values()].every(c => Math.abs(c.x - 9) + Math.abs(c.y - 12) <= 1));
+});
+
+test('非法移動被拒絕', () => {
+  const s = fresh();
+  const claw = s.units.find(u => u.owner === 0);
+  assert.equal(applyAction(s, 0, { type: 'move', unitId: claw.id, x: 0, y: 0 }).ok, false);
+  assert.equal(applyAction(s, 1, { type: 'endTurn' }).ok, false); // 不是他的回合
+});
+
+test('收入：主基地 3/回合，結束回合後入帳', () => {
+  const s = fresh();
+  assert.equal(income(s, 0), 3);
+  applyAction(s, 0, { type: 'endTurn' });
+  assert.equal(s.players[1].crystals, 8 + 3);
+  applyAction(s, 1, { type: 'endTurn' });
+  assert.equal(s.turn, 2);
+  assert.equal(s.players[0].crystals, 8 + 3);
+});
+
+test('生產：一座基地一回合一隻、新單位不能行動、補給與星礦檢查', () => {
+  const s = fresh();
+  const main = s.bases.find(b => b.owner === 0);
+  assert.equal(applyAction(s, 0, { type: 'produce', baseId: main.id, unitType: 'claw' }).ok, true);
+  assert.equal(applyAction(s, 0, { type: 'produce', baseId: main.id, unitType: 'claw' }).ok, false);
+  const baby = s.units[s.units.length - 1];
+  assert.equal(applyAction(s, 0, { type: 'move', unitId: baby.id, x: baby.x, y: baby.y }).ok, false);
+  assert.equal(applyAction(s, 0, { type: 'produce', baseId: main.id, unitType: 'giant' }).ok, false); // 未解鎖
+  assert.ok(supplyUsed(s, 0) <= supplyCap(s, 0));
+});
+
+test('技能樹：前置、費用、非本族拒絕', () => {
+  const s = fresh();
+  assert.equal(applyAction(s, 0, { type: 'tech', techId: 'sw_giant' }).ok, false); // 缺前置
+  assert.equal(applyAction(s, 0, { type: 'tech', techId: 'co_priest' }).ok, false); // 非本族
+  assert.equal(applyAction(s, 0, { type: 'tech', techId: 'sw_acid' }).ok, true);
+  assert.equal(s.players[0].crystals, 4);
+  const main = s.bases.find(b => b.owner === 0);
+  assert.equal(applyAction(s, 0, { type: 'produce', baseId: main.id, unitType: 'acid' }).ok, true);
+});
+
+test('戰鬥：傷害隨血量衰減、護盾先吸收、反擊', () => {
+  const s = fresh();
+  const claw = s.units.find(u => u.owner === 0);
+  const war = s.units.find(u => u.owner === 1);
+  claw.x = 9; claw.y = 10; war.x = 9; war.y = 9;
+  s.terrain[9][9] = 'plain'; s.terrain[10][9] = 'plain';
+  const full = calcDamage(s, claw, war);
+  claw.hp = 4;
+  assert.ok(calcDamage(s, claw, war) < full);
+  claw.hp = 8;
+  const shieldBefore = war.shield;
+  assert.equal(applyAction(s, 0, { type: 'attack', unitId: claw.id, targetId: war.id }).ok, true);
+  assert.ok(war.shield < shieldBefore);
+  assert.ok(claw.hp < 8); // 被反擊
+});
+
+test('地面近戰打不到空軍', () => {
+  const s = fresh();
+  const claw = s.units.find(u => u.owner === 0);
+  claw.x = 9; claw.y = 10;
+  s.units.push({ id: 9999, owner: 1, type: 'interceptor', x: 9, y: 9, hp: 9, maxHp: 9, shield: 3, maxShield: 3, moved: false, attacked: false, fresh: false, lastHurtTurn: -9, vulnerable: 0 });
+  assert.equal(applyAction(s, 0, { type: 'attack', unitId: claw.id, targetId: 9999 }).ok, false);
+});
+
+test('遺跡獎勵：走上去一次性獲得星礦', () => {
+  const s = fresh();
+  const claw = s.units.find(u => u.owner === 0);
+  const ruin = s.ruins[0];
+  claw.x = ruin.x; claw.y = ruin.y + 1;
+  s.terrain[ruin.y][ruin.x] = 'plain';
+  const before = s.players[0].crystals;
+  assert.equal(applyAction(s, 0, { type: 'move', unitId: claw.id, x: ruin.x, y: ruin.y }).ok, true);
+  assert.equal(s.players[0].crystals, before + ruin.amount);
+  assert.equal(ruin.taken, true);
+});
+
+test('佔領中立基地：擊敗守衛後走入佔領，收入增加', () => {
+  const s = fresh();
+  const base = s.bases.find(b => b.owner === null && !b.core);
+  s.units = s.units.filter(u => !(u.owner === -1 && u.x === base.x && u.y === base.y));
+  const claw = s.units.find(u => u.owner === 0);
+  claw.x = base.x; claw.y = base.y + 1;
+  const incBefore = income(s, 0);
+  assert.equal(applyAction(s, 0, { type: 'move', unitId: claw.id, x: base.x, y: base.y }).ok, true);
+  assert.equal(base.owner, 0);
+  assert.ok(income(s, 0) > incBefore);
+});
+
+test('菌毯存在於蟲巢基地周圍', () => {
+  const s = fresh();
+  assert.equal(isCreep(s, 3, 15), true);
+  assert.equal(isCreep(s, 15, 3), false);
+});
+
+test('攻陷主基地獲勝', () => {
+  const s = fresh();
+  const enemyMain = s.bases.find(b => b.main && b.owner === 1);
+  enemyMain.hp = 1;
+  const claw = s.units.find(u => u.owner === 0);
+  claw.x = enemyMain.x; claw.y = enemyMain.y + 1;
+  assert.equal(applyAction(s, 0, { type: 'attackBase', unitId: claw.id, baseId: enemyMain.id }).ok, true);
+  assert.equal(s.winner, 0);
+});
+
+test('存檔序列化往返', () => {
+  const s = fresh();
+  const s2 = deserialize(serialize(s));
+  assert.equal(s2.units.length, s.units.length);
+  assert.equal(s2.bases.length, 9);
+});
+
+test('AI 回合不下非法指令且會結束回合', () => {
+  const s = fresh();
+  applyAction(s, 0, { type: 'endTurn' });
+  const before = s.current;
+  aiTakeTurn(s, 1);
+  assert.equal(before, 1);
+  assert.ok(s.current === 0 || s.winner !== null);
+});
+
+test('AI vs AI 模擬：多局都能在上限回合內結束', () => {
+  const results = { swarm: 0, council: 0 };
+  for (let g = 0; g < 8; g++) {
+    const races = g % 2 === 0 ? ['swarm', 'council'] : ['council', 'swarm'];
+    const s = createGame({ seed: 1000 + g * 37, races, ai: [true, true], difficulty: 'normal' });
+    let guard = 0;
+    while (s.winner === null && guard++ < MAX_TURN * 2 + 5) {
+      aiTakeTurn(s, s.current);
+    }
+    assert.ok(s.winner !== null, `第 ${g} 局未結束 turn=${s.turn}`);
+    results[races[s.winner]]++;
+    console.log(`  模擬局 ${g}: ${races[0]} vs ${races[1]} -> 勝者 ${races[s.winner]}（第 ${s.turn} 回合，${s.winReason}）`);
+  }
+  console.log('  AI 對打勝場:', JSON.stringify(results));
+});
+
+console.log(`\n全部 ${passed} 項測試通過`);

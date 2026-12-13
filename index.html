@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>NovaTopia《星拓戰記》V0.1</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="title">星拓戰記 <span class="ver">V0.1</span></div>
+    <div id="status"></div>
+    <div class="topbtns">
+      <button id="btnTech">技能樹</button>
+      <button id="btnHelp">玩法</button>
+      <button id="btnMenu">選單</button>
+      <button id="btnEnd">結束回合</button>
+    </div>
+  </header>
+  <main id="layout">
+    <div id="boardWrap"><canvas id="board"></canvas></div>
+    <aside id="panel">
+      <div id="info"></div>
+      <div id="actions"></div>
+      <div id="log"></div>
+      <details id="testcode">
+        <summary>工程師測試碼</summary>
+        <input id="codeInput" placeholder="SHOW ME ...">
+        <button id="codeBtn">執行</button>
+      </details>
+    </aside>
+  </main>
+</div>
+
+<div id="startScreen" class="overlay">
+  <div class="sheet">
+    <h1>星 拓 戰 記</h1>
+    <p class="subtitle">NovaTopia · 19×19 回合制星際戰爭</p>
+    <h2>選擇種族</h2>
+    <div id="raceCards"></div>
+    <h2>選擇你的顏色</h2>
+    <div id="colorRow"></div>
+    <div class="row2">
+      <label>敵方種族
+        <select id="enemyRace">
+          <option value="random">隨機</option>
+          <option value="swarm">噬星蟲巢</option>
+          <option value="council">星輝議會</option>
+        </select>
+      </label>
+      <label>難度
+        <select id="difficulty">
+          <option value="easy">簡單</option>
+          <option value="normal" selected>普通</option>
+          <option value="hard">困難</option>
+        </select>
+      </label>
+    </div>
+    <button id="btnStart" class="big">開始遊戲</button>
+    <button id="btnContinue" class="big ghost" hidden>繼續上一局</button>
+    <p class="hint">玩法：搶中立基地與遺跡擴張收入，點技能樹解鎖兵種，攻陷敵方主基地獲勝。第 40 回合未分勝負依分數判定。</p>
+  </div>
+</div>
+
+<div id="techModal" class="overlay" hidden>
+  <div class="sheet">
+    <h2 id="techTitle">技能樹</h2>
+    <p class="hint" id="techHint"></p>
+    <div id="techGrid"></div>
+    <button id="btnTechClose" class="big ghost">關閉</button>
+  </div>
+</div>
+
+<div id="helpModal" class="overlay" hidden>
+  <div class="sheet">
+    <h2>玩法說明</h2>
+    <div class="helpText">
+      <p><b>目標</b>：攻陷敵方主基地（打爆主基地血量）獲勝；第 40 回合結束依分數判定。</p>
+      <p><b>星礦</b>：唯一資源。基地每回合固定生成，佔領中立基地增加收入，中央星核給得更多。地圖上的星艦殘骸／遺跡走上去可一次性獲得星礦。</p>
+      <p><b>移動</b>：點選單位顯示藍色可達範圍（四方向移動，森林／隕石坑消耗 2、高地消耗 3、水域地面單位不可進入、空軍不受地形影響）。每隻單位每回合可移動一次、攻擊一次。</p>
+      <p><b>佔領</b>：中立基地有守衛，擊敗守衛後地面單位走入即可佔領。敵方基地要先打爆血量變成無主，再走入佔領。</p>
+      <p><b>生產</b>：點自家基地生產單位，一座基地一回合一隻，新單位當回合不能行動。單位總數受補給上限限制，基地越多、等級越高上限越高。</p>
+      <p><b>技能樹</b>：花星礦立即解鎖新兵種與被動。星礦有限，選一條路線走，不要想全點。</p>
+      <p><b>蟲巢</b>：菌毯從基地擴散，蟲在菌毯上移動 +1 並回血。便宜量多，靠包圍與擴張。</p>
+      <p><b>星輝</b>：全員護盾，脫離戰鬥自動回復；單位在自家基地旁可傳送到另一座自家基地旁（選取單位後點青色格子）。</p>
+      <p><b>戰鬥</b>：傷害隨攻擊者血量比例衰減，被攻擊者會反擊一半。地面近戰打不到空軍。紅框是可攻擊目標。</p>
+    </div>
+    <button id="btnHelpClose" class="big ghost">關閉</button>
+  </div>
+</div>
+
+<div id="endScreen" class="overlay" hidden>
+  <div class="sheet">
+    <h1 id="endTitle"></h1>
+    <p id="endReason" class="subtitle"></p>
+    <button id="btnAgain" class="big">再來一局</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
