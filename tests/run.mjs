@@ -5,6 +5,7 @@ import {
   calcDamage, serialize, deserialize, isCreep, MAX_TURN,
 } from '../js/engine.js';
 import { aiTakeTurn } from '../js/ai.js';
+import { spawnEngineerUnit } from '../js/engineer.js';
 import { UNITS } from '../js/data.js';
 
 let passed = 0;
@@ -159,6 +160,22 @@ test('存檔序列化往返', () => {
   const s2 = deserialize(serialize(s));
   assert.equal(s2.units.length, s.units.length);
   assert.equal(s2.bases.length, 9);
+});
+
+test('工程師測試碼：十種單位都能在主基地附近生成且可立即行動', () => {
+  const s = fresh();
+  const main = s.bases.find(b => b.owner === 0 && b.main);
+  const crystals = s.players[0].crystals;
+  const types = ['claw', 'acid', 'wing', 'baneling', 'giant',
+    'warrior', 'priest', 'interceptor', 'guard', 'colossus'];
+  const spawned = types.map(type => spawnEngineerUnit(s, 0, type));
+  assert.ok(spawned.every(Boolean));
+  assert.deepEqual(spawned.map(u => u.type), types);
+  assert.equal(new Set(spawned.map(u => u.id)).size, types.length);
+  assert.ok(spawned.every(u => u.owner === 0 && !u.moved && !u.attacked && !u.fresh));
+  assert.ok(spawned.every(u => Math.max(Math.abs(u.x - main.x), Math.abs(u.y - main.y)) <= 3));
+  assert.equal(s.players[0].crystals, crystals);
+  assert.equal(spawnEngineerUnit(s, 0, 'guardian'), null);
 });
 
 test('AI 回合不下非法指令且會結束回合', () => {

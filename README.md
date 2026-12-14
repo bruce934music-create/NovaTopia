@@ -58,7 +58,7 @@
 - 補給上限 = 4 + Σ（基地等級 × 2）；補給佔用：利爪蟲等便宜兵 1、星輝精銳 2、巨顎獸 3、守護巨像 4。
 - 開局 8 星礦；主基地 Lv2 收入 3／回合，中立基地 Lv1 收入 2，中央星核額外 +2；遺跡獎勵 3～8 星礦（地圖 180 度旋轉對稱，雙方公平）。
 - 無戰爭迷霧（核心戰鬥穩定後再加）；存檔用 localStorage 自動保存，可繼續上一局。
-- 工程師測試碼：遊戲中長按左上角版本號 1.5 秒開啟隱藏面板，輸入 `SHOW ME CRYSTAL`（+20 星礦）或 `SHOW ME ALLTECH`（全科技解鎖）。
+- 工程師測試碼：遊戲中長按左上角版本號 1.5 秒開啟隱藏面板。資源／科技：`SHOW ME CRYSTAL`（+20 星礦）、`SHOW ME ALLTECH`（全科技解鎖）。在主基地附近生成可立即行動的單位（不扣星礦、不看科技與補給）：`SHOW ME CLAW`（利爪蟲）、`SHOW ME ACID`（噴酸蟲）、`SHOW ME WING`（翼蟲）、`SHOW ME BANELING`（自爆蟲）、`SHOW ME GIANT`（巨顎獸）、`SHOW ME WARRIOR`（星輝武士）、`SHOW ME PRIEST`（光束祭司）、`SHOW ME INTERCEPTOR`（攔截機）、`SHOW ME GUARD`（星門守衛）、`SHOW ME COLOSSUS`（守護巨像）。
 
 ## 技術
 

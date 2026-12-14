@@ -4,6 +4,7 @@ import {
   createGame, applyAction, reachable, income, supplyCap, supplyUsed, hasTech,
   playerBases, manhattan, unitRange, canHit, serialize, deserialize, upgradeCost, MAX_TURN,
 } from './engine.js';
+import { spawnEngineerUnit } from './engineer.js?v=0.2.2';
 import { aiTakeTurn } from './ai.js';
 import { drawBoard, drawUnitIcon, colorHex } from './render.js';
 
@@ -418,15 +419,34 @@ $('codeInput').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') $('codeBtn').click();
   if (event.key === 'Escape') $('engineerModal').hidden = true;
 });
+const ENGINEER_UNIT_CODES = {
+  'SHOW ME CLAW': 'claw',
+  'SHOW ME ACID': 'acid',
+  'SHOW ME WING': 'wing',
+  'SHOW ME BANELING': 'baneling',
+  'SHOW ME GIANT': 'giant',
+  'SHOW ME WARRIOR': 'warrior',
+  'SHOW ME PRIEST': 'priest',
+  'SHOW ME INTERCEPTOR': 'interceptor',
+  'SHOW ME GUARD': 'guard',
+  'SHOW ME COLOSSUS': 'colossus',
+};
 $('codeBtn').onclick = () => {
   if (!state) return;
-  const code = $('codeInput').value.trim().toUpperCase();
+  const code = $('codeInput').value.trim().toUpperCase().replace(/\s+/g, ' ');
   if (code === 'SHOW ME CRYSTAL') { state.players[0].crystals += 20; toast('測試碼：+20 星礦'); }
   else if (code === 'SHOW ME ALLTECH') {
     for (const b of TECH[state.players[0].race])
       for (const n of b.nodes)
         if (!hasTech(state, 0, n.id)) state.players[0].tech.push(n.id);
     toast('測試碼：全科技解鎖');
+  } else if (ENGINEER_UNIT_CODES[code]) {
+    const type = ENGINEER_UNIT_CODES[code];
+    const unit = spawnEngineerUnit(state, 0, type);
+    if (!unit) { toast('主基地附近沒有空位'); return; }
+    selectedUnitId = unit.id;
+    selectedBaseId = null;
+    toast(`測試碼：+1 ${UNITS[type].name}`);
   } else { toast('未知測試碼'); return; }
   $('codeInput').value = '';
   $('engineerModal').hidden = true;
