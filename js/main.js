@@ -5,7 +5,7 @@ import {
   playerBases, manhattan, unitRange, canHit, serialize, deserialize, upgradeCost, MAX_TURN,
   nextUnmovedUnit, unmovedUnitCount, canUndoMove,
 } from './engine.js';
-import { spawnEngineerUnit, repairDuplicateUnitIds } from './engineer.js?v=0.3.0';
+import { spawnEngineerUnit, repairDuplicateUnitIds } from './engineer.js';
 import { aiTakeTurn } from './ai.js';
 import { drawBoard, drawUnitIcon, colorHex } from './render.js';
 
