@@ -9,7 +9,7 @@
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="title">星拓戰記 <span class="ver">V0.2</span></div>
+    <div class="title">星拓戰記 <span class="ver" id="versionBadge">V0.2</span></div>
     <div id="status"></div>
     <div class="topbtns">
       <button id="btnTech">技能樹</button>
@@ -24,11 +24,6 @@
       <div id="info"></div>
       <div id="actions"></div>
       <div id="log"></div>
-      <details id="testcode">
-        <summary>工程師測試碼</summary>
-        <input id="codeInput" placeholder="SHOW ME ...">
-        <button id="codeBtn">執行</button>
-      </details>
     </aside>
   </main>
 </div>
@@ -87,6 +82,15 @@
       <p><b>戰鬥</b>：傷害隨攻擊者血量比例衰減，被攻擊者會反擊一半。地面近戰打不到空軍。紅框是可攻擊目標。</p>
     </div>
     <button id="btnHelpClose" class="big ghost">關閉</button>
+  </div>
+</div>
+
+<div id="engineerModal" class="overlay" hidden>
+  <div class="sheet engineerSheet">
+    <h2>工程師測試碼</h2>
+    <input id="codeInput" placeholder="SHOW ME ..." autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button id="codeBtn" class="big">執行</button>
+    <button id="codeClose" class="big ghost">關閉</button>
   </div>
 </div>
 

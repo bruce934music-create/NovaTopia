@@ -20,7 +20,10 @@ button.big.ghost { background: transparent; color: #cdd8f2; border: 1px solid #3
   padding: 8px 12px; background: rgba(13,16,38,.94); border-bottom:1px solid #2c3866; position: sticky; top: 0; z-index: 5;
 }
 #topbar .title { font-size: 20px; font-weight: 800; color: #ffe9b0; }
-#topbar .ver { font-size: 12px; color: #93a5cc; }
+#topbar .ver {
+  font-size: 12px; color: #93a5cc; padding: 6px 2px;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+}
 #status { flex: 1; font-size: 15px; min-width: 200px; }
 .crystal {
   display: inline-block; width: 13px; height: 18px; vertical-align: -3px;
@@ -45,10 +48,12 @@ button.big.ghost { background: transparent; color: #cdd8f2; border: 1px solid #3
 #actions:empty { display: none; }
 #actions button { display: block; width: 100%; text-align: left; margin: 6px 0; }
 #log { font-size: 13px; color: #b9c6e4; max-height: 180px; overflow-y: auto; }
-#testcode { font-size: 13px; color: #93a5cc; }
-#testcode input {
+.engineerSheet { width: min(420px, 100%); }
+.engineerSheet h2 { margin-top: 0; }
+.engineerSheet input {
+  width: 100%; font: inherit; text-transform: uppercase;
   background: #101736; color: #eef1fa; border: 1px solid #34437a;
-  border-radius: 8px; padding: 6px 8px; width: 65%;
+  border-radius: 10px; padding: 12px;
 }
 
 .overlay {

@@ -389,7 +389,34 @@ $('btnContinue').onclick = () => {
   } catch { toast('存檔讀取失敗'); }
 };
 
-// ---------- 工程師測試碼 ----------
+// ---------- 工程師測試碼（隱藏入口：長按版本號 1.5 秒） ----------
+let versionPressTimer = null;
+const cancelVersionPress = () => {
+  clearTimeout(versionPressTimer);
+  versionPressTimer = null;
+};
+$('versionBadge').addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  cancelVersionPress();
+  versionPressTimer = setTimeout(() => {
+    versionPressTimer = null;
+    if (!state) { toast('請先開始遊戲'); return; }
+    $('engineerModal').hidden = false;
+    $('codeInput').focus();
+  }, 1500);
+});
+for (const eventName of ['pointerup', 'pointerleave', 'pointercancel']) {
+  $('versionBadge').addEventListener(eventName, cancelVersionPress);
+}
+$('versionBadge').addEventListener('contextmenu', (event) => event.preventDefault());
+$('codeClose').onclick = () => { $('engineerModal').hidden = true; };
+$('engineerModal').addEventListener('click', (event) => {
+  if (event.target === $('engineerModal')) $('engineerModal').hidden = true;
+});
+$('codeInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') $('codeBtn').click();
+  if (event.key === 'Escape') $('engineerModal').hidden = true;
+});
 $('codeBtn').onclick = () => {
   if (!state) return;
   const code = $('codeInput').value.trim().toUpperCase();
@@ -401,6 +428,7 @@ $('codeBtn').onclick = () => {
     toast('測試碼：全科技解鎖');
   } else { toast('未知測試碼'); return; }
   $('codeInput').value = '';
+  $('engineerModal').hidden = true;
   save(); refresh();
 };
 
