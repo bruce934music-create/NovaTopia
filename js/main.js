@@ -397,6 +397,7 @@ const cancelVersionPress = () => {
 };
 $('versionBadge').addEventListener('pointerdown', (event) => {
   event.preventDefault();
+  try { $('versionBadge').setPointerCapture(event.pointerId); } catch { /* older browsers */ }
   cancelVersionPress();
   versionPressTimer = setTimeout(() => {
     versionPressTimer = null;
@@ -405,7 +406,7 @@ $('versionBadge').addEventListener('pointerdown', (event) => {
     $('codeInput').focus();
   }, 1500);
 });
-for (const eventName of ['pointerup', 'pointerleave', 'pointercancel']) {
+for (const eventName of ['pointerup', 'pointercancel']) {
   $('versionBadge').addEventListener(eventName, cancelVersionPress);
 }
 $('versionBadge').addEventListener('contextmenu', (event) => event.preventDefault());
