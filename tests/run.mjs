@@ -5,7 +5,7 @@ import {
   calcDamage, serialize, deserialize, isCreep, MAX_TURN,
 } from '../js/engine.js';
 import { aiTakeTurn } from '../js/ai.js';
-import { spawnEngineerUnit } from '../js/engineer.js';
+import { spawnEngineerUnit, repairDuplicateUnitIds } from '../js/engineer.js';
 import { UNITS } from '../js/data.js';
 
 let passed = 0;
@@ -176,6 +176,20 @@ test('工程師測試碼：十種單位都能在主基地附近生成且可立�
   assert.ok(spawned.every(u => Math.max(Math.abs(u.x - main.x), Math.abs(u.y - main.y)) <= 3));
   assert.equal(s.players[0].crystals, crystals);
   assert.equal(spawnEngineerUnit(s, 0, 'guardian'), null);
+});
+
+test('工程師測試碼單位 ID 不與之後正常生產的單位重複', () => {
+  const s = fresh();
+  const spawned = spawnEngineerUnit(s, 0, 'giant');
+  const main = s.bases.find(b => b.owner === 0 && b.main);
+  assert.equal(applyAction(s, 0, { type: 'produce', baseId: main.id, unitType: 'claw' }).ok, true);
+  const produced = s.units[s.units.length - 1];
+  assert.notEqual(spawned.id, produced.id);
+  assert.equal(new Set(s.units.map(u => u.id)).size, s.units.length);
+
+  produced.id = spawned.id;
+  repairDuplicateUnitIds(s);
+  assert.equal(new Set(s.units.map(u => u.id)).size, s.units.length);
 });
 
 test('AI 回合不下非法指令且會結束回合', () => {

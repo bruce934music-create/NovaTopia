@@ -4,7 +4,7 @@ import {
   createGame, applyAction, reachable, income, supplyCap, supplyUsed, hasTech,
   playerBases, manhattan, unitRange, canHit, serialize, deserialize, upgradeCost, MAX_TURN,
 } from './engine.js';
-import { spawnEngineerUnit } from './engineer.js?v=0.2.2';
+import { spawnEngineerUnit, repairDuplicateUnitIds } from './engineer.js?v=0.2.4';
 import { aiTakeTurn } from './ai.js';
 import { drawBoard, drawUnitIcon, colorHex } from './render.js';
 
@@ -382,8 +382,9 @@ $('btnStart').onclick = startGame;
 $('btnAgain').onclick = () => { $('endScreen').hidden = true; buildStartScreen(); $('startScreen').hidden = false; };
 $('btnContinue').onclick = () => {
   try {
-    state = deserialize(localStorage.getItem(SAVE_KEY));
+    state = repairDuplicateUnitIds(deserialize(localStorage.getItem(SAVE_KEY)));
     selectedUnitId = selectedBaseId = null;
+    save();
     $('startScreen').hidden = true;
     refresh();
     toast('已讀取上一局');

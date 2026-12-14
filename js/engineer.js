@@ -1,6 +1,17 @@
 // NovaTopia《星拓戰記》— 工程師測試碼輔助（開發測試用，保留）
 import { BOARD, UNITS } from './data.js';
 
+// 修復舊版測試碼可能造成的重複單位 ID，避免點到敵人卻誤判成自己人。
+export function repairDuplicateUnitIds(s) {
+  const seen = new Set();
+  let next = Math.max(1000000, ...s.units.map(u => u.id + 1));
+  for (const unit of s.units) {
+    if (seen.has(unit.id)) unit.id = next++;
+    seen.add(unit.id);
+  }
+  return s;
+}
+
 // 在主基地附近生成可立即行動的單位。
 // 不扣星礦、不看科技／補給／基地本回合是否已生產，方便逐隻測試兵種。
 export function spawnEngineerUnit(s, pid, type) {
@@ -29,8 +40,10 @@ export function spawnEngineerUnit(s, pid, type) {
   const spot = candidates[0];
   if (!spot) return null;
 
+  repairDuplicateUnitIds(s);
   const unit = {
-    id: Math.max(0, ...s.units.map(u => u.id)) + 1,
+    // 使用獨立的大 ID 區間，避免和之後正常生產的單位撞號。
+    id: Math.max(1000000, ...s.units.map(u => u.id + 1)),
     owner: pid,
     type,
     x: spot.x,
