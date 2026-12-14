@@ -1,10 +1,11 @@
-// NovaTopia V0.2 — UI 主程式（A2 帥氣版美術）
+// NovaTopia V0.3 — UI 主程式（A2 帥氣版美術）
 import { BOARD, COLORS, RACES, UNITS, TECH, TECH_BY_ID } from './data.js';
 import {
   createGame, applyAction, reachable, income, supplyCap, supplyUsed, hasTech,
   playerBases, manhattan, unitRange, canHit, serialize, deserialize, upgradeCost, MAX_TURN,
+  nextUnmovedUnit, unmovedUnitCount, canUndoMove,
 } from './engine.js';
-import { spawnEngineerUnit, repairDuplicateUnitIds } from './engineer.js?v=0.2.4';
+import { spawnEngineerUnit, repairDuplicateUnitIds } from './engineer.js?v=0.3.0';
 import { aiTakeTurn } from './ai.js';
 import { drawBoard, drawUnitIcon, colorHex } from './render.js';
 
@@ -158,6 +159,12 @@ function handleCell(x, y) {
     }
     teleportMode = false;
   }
+  // 點到自己另一個單位：優先選取它，不要被移動判定吃掉。
+  if (clickedUnit && clickedUnit.owner === 0 && clickedUnit.id !== u?.id) {
+    selectedUnitId = clickedUnit.id; selectedBaseId = null;
+    refresh();
+    return;
+  }
   if (u && clickedUnit && clickedUnit.owner !== 0 && !u.attacked
       && manhattan(u, clickedUnit) <= unitRange(state, u) && canHit(u.type, clickedUnit.type)) {
     act({ type: 'attack', unitId: u.id, targetId: clickedUnit.id });
@@ -222,7 +229,7 @@ function act(action) {
   save();
   refresh();
   checkEnd();
-  return true;
+  return r;
 }
 
 function save() {
@@ -239,6 +246,9 @@ function refresh() {
     ` · 補給 ${supplyUsed(state, 0)}/${supplyCap(state, 0)} · 基地 ${playerBases(state, 0).length} 座` +
     (state.current === 1 ? ' · <b>敵方行動中…</b>' : '');
   $('btnEnd').disabled = state.current !== 0 || aiBusy || state.winner !== null;
+  const unmoved = unmovedUnitCount(state, 0);
+  $('btnNext').textContent = `下一個未移動單位（${unmoved}）`;
+  $('btnNext').disabled = state.current !== 0 || aiBusy || state.winner !== null;
   renderInfo();
   renderLog();
 }
@@ -265,10 +275,16 @@ function renderInfo() {
       btn.onclick = () => { teleportMode = !teleportMode; refresh(); };
       actions.appendChild(btn);
     }
+    if (canUndoMove(state, u) && state.current === 0) {
+      const btn = document.createElement('button');
+      btn.textContent = '回到移動前位置';
+      btn.onclick = () => act({ type: 'undoMove', unitId: u.id });
+      actions.appendChild(btn);
+    }
     const hint = document.createElement('div');
     hint.textContent = u.fresh ? '新單位本回合不能行動。'
       : u.moved && u.attacked ? '本回合行動完畢。'
-      : '點藍色格子移動，點紅框目標攻擊。';
+      : '點藍色格子移動，點紅色角框目標攻擊。移動後未攻擊前可回到移動前位置重走。';
     actions.appendChild(hint);
     return;
   }
@@ -288,7 +304,13 @@ function renderInfo() {
         btn.disabled = locked || p.crystals < d.cost
           || b.producedTurn === state.turn
           || supplyUsed(state, 0) + d.supply > supplyCap(state, 0);
-        btn.onclick = () => act({ type: 'produce', baseId: b.id, unitType: type });
+        btn.onclick = () => {
+          const r = act({ type: 'produce', baseId: b.id, unitType: type });
+          if (r && r.unitId !== undefined) {
+            selectedUnitId = r.unitId; selectedBaseId = null; teleportMode = false;
+            refresh();
+          }
+        };
         actions.appendChild(btn);
       }
       if (b.level < 3) {
@@ -323,6 +345,30 @@ function renderLog() {
     ? entries.map(e => `第${e.turn}回合 ${e.pid === 0 ? '我方' : '敵方'}：${e.text}`).join('<br>')
     : '戰況紀錄';
 }
+
+// ---------- 下一個未移動單位 ----------
+function anyModalOpen() {
+  return ['startScreen', 'techModal', 'helpModal', 'engineerModal', 'endScreen']
+    .some(id => !$(id).hidden);
+}
+function selectNextUnmoved() {
+  if (!state || state.current !== 0 || aiBusy || state.winner !== null || anyModalOpen()) return;
+  const nxt = nextUnmovedUnit(state, 0, selectedUnitId);
+  if (!nxt) { toast('沒有未移動的單位了'); return; }
+  if (nxt.id === selectedUnitId) { toast('只剩這一隻未移動單位'); return; }
+  selectedUnitId = nxt.id; selectedBaseId = null; teleportMode = false;
+  refresh();
+}
+$('btnNext').onclick = selectNextUnmoved;
+window.addEventListener('keydown', (e) => {
+  if (anyModalOpen()) return;
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (e.key === 'Tab' || e.key === 'n' || e.key === 'N') {
+    e.preventDefault();
+    selectNextUnmoved();
+  }
+});
 
 // ---------- 回合 ----------
 $('btnEnd').onclick = async () => {

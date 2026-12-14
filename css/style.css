@@ -32,6 +32,7 @@ button.big.ghost { background: transparent; color: #cdd8f2; border: 1px solid #3
 }
 .topbtns { display: flex; gap: 8px; flex-wrap: wrap; }
 #btnEnd { background: #f5b43c; color: #46300a; font-weight: 800; border: none; }
+#btnNext { border-color: #57e85e; }
 
 #layout { display: flex; gap: 12px; padding: 12px; align-items: flex-start; }
 #boardWrap { flex: 1 1 auto; display: flex; justify-content: center; min-width: 0; }

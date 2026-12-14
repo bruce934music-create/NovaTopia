@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import {
   createGame, applyAction, reachable, income, supplyCap, supplyUsed,
   calcDamage, serialize, deserialize, isCreep, MAX_TURN,
+  nextUnmovedUnit, unmovedUnitCount, canUndoMove,
 } from '../js/engine.js';
 import { aiTakeTurn } from '../js/ai.js';
 import { spawnEngineerUnit, repairDuplicateUnitIds } from '../js/engineer.js';
@@ -190,6 +191,100 @@ test('工程師測試碼單位 ID 不與之後正常生產的單位重複', () =
   produced.id = spawned.id;
   repairDuplicateUnitIds(s);
   assert.equal(new Set(s.units.map(u => u.id)).size, s.units.length);
+});
+
+test('舊存檔重複 ID：deserialize 自動修復，之後生產不撞號且回傳 unitId', () => {
+  const s = fresh();
+  const spawned = spawnEngineerUnit(s, 0, 'giant');
+  // 模擬舊版撞號存檔：把另一隻單位的 id 改成與測試碼單位相同
+  const other = s.units.find(u => u.owner === 0 && u.id !== spawned.id);
+  other.id = spawned.id;
+  const s2 = deserialize(serialize(s));
+  assert.equal(new Set(s2.units.map(u => u.id)).size, s2.units.length);
+  const main = s2.bases.find(b => b.owner === 0 && b.main);
+  const r = applyAction(s2, 0, { type: 'produce', baseId: main.id, unitType: 'claw' });
+  assert.equal(r.ok, true);
+  const produced = s2.units.find(u => u.id === r.unitId);
+  assert.ok(produced && produced.type === 'claw' && produced.owner === 0);
+  assert.equal(new Set(s2.units.map(u => u.id)).size, s2.units.length);
+});
+
+test('下一個未移動單位：循環選取、跳過已移動與 fresh、沒有時回 null', () => {
+  const s = fresh();
+  const mine = s.units.filter(u => u.owner === 0);
+  assert.equal(mine.length, 2);
+  assert.equal(unmovedUnitCount(s, 0), 2);
+  assert.equal(nextUnmovedUnit(s, 0).id, mine[0].id);
+  assert.equal(nextUnmovedUnit(s, 0, mine[0].id).id, mine[1].id);
+  assert.equal(nextUnmovedUnit(s, 0, mine[1].id).id, mine[0].id); // 繞回來
+  mine[0].moved = true;
+  assert.equal(nextUnmovedUnit(s, 0, mine[0].id).id, mine[1].id);
+  assert.equal(nextUnmovedUnit(s, 0, mine[1].id).id, mine[1].id); // 只剩自己
+  mine[1].moved = false; mine[1].fresh = true; // fresh 不算未移動
+  assert.equal(nextUnmovedUnit(s, 0), null);
+  assert.equal(unmovedUnitCount(s, 0), 0);
+});
+
+// 移動撤銷測試共用：清空遺跡干擾、周圍地形設平原
+const undoSetup = () => {
+  const s = fresh();
+  for (const r of s.ruins) r.taken = true;
+  for (let y = 0; y < 19; y++) s.terrain[y].fill('plain');
+  return s;
+};
+
+test('移動撤銷：移動後可回復原位並重新移動', () => {
+  const s = undoSetup();
+  const claw = s.units.find(u => u.owner === 0);
+  claw.x = 5; claw.y = 12;
+  assert.equal(applyAction(s, 0, { type: 'move', unitId: claw.id, x: 5, y: 11 }).ok, true);
+  assert.equal(canUndoMove(s, claw), true);
+  assert.equal(applyAction(s, 0, { type: 'undoMove', unitId: claw.id }).ok, true);
+  assert.deepEqual([claw.x, claw.y, claw.moved], [5, 12, false]);
+  // 撤銷後可再往別的方向移動
+  assert.equal(applyAction(s, 0, { type: 'move', unitId: claw.id, x: 6, y: 12 }).ok, true);
+  assert.deepEqual([claw.x, claw.y], [6, 12]);
+});
+
+test('移動撤銷：攻擊後不可撤銷、原位置被佔住不可撤銷', () => {
+  const s = undoSetup();
+  const claw = s.units.find(u => u.owner === 0);
+  const war = s.units.find(u => u.owner === 1);
+  claw.x = 8; claw.y = 12; war.x = 8; war.y = 10;
+  assert.equal(applyAction(s, 0, { type: 'move', unitId: claw.id, x: 8, y: 11 }).ok, true);
+  assert.equal(applyAction(s, 0, { type: 'attack', unitId: claw.id, targetId: war.id }).ok, true);
+  assert.equal(applyAction(s, 0, { type: 'undoMove', unitId: claw.id }).ok, false);
+  assert.deepEqual([claw.x, claw.y], [8, 11]);
+
+  const s2 = undoSetup();
+  const claw2 = s2.units.find(u => u.owner === 0);
+  claw2.x = 5; claw2.y = 12;
+  applyAction(s2, 0, { type: 'move', unitId: claw2.id, x: 5, y: 11 });
+  s2.units.push({ id: 777001, owner: 0, type: 'claw', x: 5, y: 12, hp: 9, maxHp: 9,
+    shield: 0, maxShield: 0, moved: false, attacked: false, fresh: false, lastHurtTurn: -9, vulnerable: 0, prevMove: null });
+  assert.equal(canUndoMove(s2, claw2), false);
+  assert.equal(applyAction(s2, 0, { type: 'undoMove', unitId: claw2.id }).ok, false);
+});
+
+test('移動撤銷：觸發遺跡獎勵或佔領基地後不可撤銷', () => {
+  const s = undoSetup();
+  const ruin = s.ruins[0];
+  ruin.taken = false;
+  const claw = s.units.find(u => u.owner === 0);
+  claw.x = ruin.x; claw.y = ruin.y + 1;
+  const before = s.players[0].crystals;
+  assert.equal(applyAction(s, 0, { type: 'move', unitId: claw.id, x: ruin.x, y: ruin.y }).ok, true);
+  assert.equal(s.players[0].crystals, before + ruin.amount);
+  assert.equal(applyAction(s, 0, { type: 'undoMove', unitId: claw.id }).ok, false);
+
+  const s2 = undoSetup();
+  const base = s2.bases.find(b => b.owner === null && !b.core);
+  s2.units = s2.units.filter(u => !(u.owner === -1 && u.x === base.x && u.y === base.y));
+  const claw2 = s2.units.find(u => u.owner === 0);
+  claw2.x = base.x; claw2.y = base.y + 1;
+  assert.equal(applyAction(s2, 0, { type: 'move', unitId: claw2.id, x: base.x, y: base.y }).ok, true);
+  assert.equal(base.owner, 0);
+  assert.equal(applyAction(s2, 0, { type: 'undoMove', unitId: claw2.id }).ok, false);
 });
 
 test('AI 回合不下非法指令且會結束回合', () => {

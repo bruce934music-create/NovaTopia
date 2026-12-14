@@ -3,18 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>NovaTopia《星拓戰記》V0.2</title>
-<link rel="stylesheet" href="css/style.css?v=0.2.4">
+<title>NovaTopia《星拓戰記》V0.3</title>
+<link rel="stylesheet" href="css/style.css?v=0.3.0">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="title">星拓戰記 <span class="ver" id="versionBadge">V0.2</span></div>
+    <div class="title">星拓戰記 <span class="ver" id="versionBadge">V0.3</span></div>
     <div id="status"></div>
     <div class="topbtns">
       <button id="btnTech">技能樹</button>
       <button id="btnHelp">玩法</button>
       <button id="btnMenu">選單</button>
+      <button id="btnNext">下一個未移動單位</button>
       <button id="btnEnd">結束回合</button>
     </div>
   </header>
@@ -31,7 +32,7 @@
 <div id="startScreen" class="overlay">
   <div class="sheet">
     <h1>星 拓 戰 記</h1>
-    <p class="subtitle">NovaTopia V0.2 · 19×19 回合制星際戰爭 · A2 帥氣版美術</p>
+    <p class="subtitle">NovaTopia V0.3 · 19×19 回合制星際戰爭 · A2 帥氣版美術</p>
     <h2>選擇種族</h2>
     <div id="raceCards"></div>
     <h2>選擇你的顏色</h2>
@@ -79,8 +80,11 @@
       <p><b>技能樹</b>：花星礦立即解鎖新兵種與被動。星礦有限，選一條路線走，不要想全點。</p>
       <p><b>蟲巢</b>：菌毯從基地擴散，蟲在菌毯上移動 +1 並回血。便宜量多，靠包圍與擴張。</p>
       <p><b>星輝</b>：全員護盾，脫離戰鬥自動回復；單位在自家基地旁可傳送到另一座自家基地旁（選取單位後點青色格子）。</p>
-      <p><b>戰鬥</b>：傷害隨攻擊者血量比例衰減，被攻擊者會反擊一半。地面近戰打不到空軍。紅框是可攻擊目標。</p>
-      <p><b>工程師測試碼</b>（開發測試用）：開始遊戲後，長按左上角「V0.2」約 1.5 秒開啟隱藏面板，再輸入下列測試碼。</p>
+      <p><b>戰鬥</b>：傷害隨攻擊者血量比例衰減，被攻擊者會反擊一半。地面近戰打不到空軍。</p>
+      <p><b>畫面標記</b>：陣營色虛線是領地邊界、閃爍的紅色四角框是可攻擊目標、黃框是目前選取的單位或基地、藍色格子是可移動範圍。</p>
+      <p><b>下一個未移動單位</b>：點右上角「下一個未移動單位」按鈕（括號內是還沒移動的數量），或按鍵盤 N／Tab，依序選取還沒移動的部隊。</p>
+      <p><b>移動撤銷</b>：單位移動後，只要還沒攻擊、也沒有撿到遺跡獎勵或佔領基地，可以點「回到移動前位置」回復原位重新移動，先試攻擊範圍是否符合需求。攻擊後、傳送後不能撤銷。</p>
+      <p><b>工程師測試碼</b>（開發測試用）：開始遊戲後，長按左上角「V0.3」約 1.5 秒開啟隱藏面板，再輸入下列測試碼。</p>
       <p>資源／科技：<code>SHOW ME CRYSTAL</code>（星礦 +20）、<code>SHOW ME ALLTECH</code>（解鎖目前種族全部科技）。</p>
       <p>噬星蟲巢單位：<code>SHOW ME CLAW</code>（利爪蟲）、<code>SHOW ME ACID</code>（噴酸蟲）、<code>SHOW ME WING</code>（翼蟲）、<code>SHOW ME BANELING</code>（自爆蟲）、<code>SHOW ME GIANT</code>（巨顎獸）。</p>
       <p>星輝議會單位：<code>SHOW ME WARRIOR</code>（星輝武士）、<code>SHOW ME PRIEST</code>（光束祭司）、<code>SHOW ME INTERCEPTOR</code>（攔截機）、<code>SHOW ME GUARD</code>（星門守衛）、<code>SHOW ME COLOSSUS</code>（守護巨像）。</p>
@@ -108,6 +112,6 @@
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=0.2.4"></script>
+<script type="module" src="js/main.js?v=0.3.0"></script>
 </body>
 </html>

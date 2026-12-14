@@ -57,6 +57,7 @@ export function spawnEngineerUnit(s, pid, type) {
     fresh: false,
     lastHurtTurn: -9,
     vulnerable: 0,
+    prevMove: null,
   };
   if (s.players[pid].tech.includes('co_resonance') && unit.maxShield > 0) {
     unit.maxShield += 2;

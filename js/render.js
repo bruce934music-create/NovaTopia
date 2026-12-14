@@ -1,4 +1,4 @@
-// NovaTopia V0.2 — Canvas 渲染（A2 帥氣版：銳利剪影、發光怒眼／面甲、深色高對比）
+// NovaTopia V0.3 — Canvas 渲染（A2 帥氣版：銳利剪影、發光怒眼／面甲、深色高對比）
 import { BOARD, UNITS, COLORS } from './data.js';
 import { isCreep, territoryOwner } from './engine.js';
 
@@ -53,7 +53,7 @@ export function drawBoard(ctx, s, view) {
     const kind = s.terrain[y][x];
     ctx.fillStyle = (x + y) % 2 ? TERRAIN_FILL[kind] : TERRAIN_ALT[kind];
     ctx.fillRect(x * cell, y * cell, cell + 1, cell + 1);
-    drawTerrainDetail(ctx, kind, x * cell, y * cell, cell, x, y, t);
+    drawTerrainDetail(ctx, s, kind, x * cell, y * cell, cell, x, y, t);
   }
 
   // 菌毯（在領地之下、單位之上感更強：深紫團塊 + 發光點脈動）
@@ -70,15 +70,16 @@ export function drawBoard(ctx, s, view) {
       Math.max(1, cell * 0.035), `rgba(150,255,120,${0.35 + pulse * 0.35})`);
   }
 
-  // 領地著色 + 邊界線
+  // 領地著色 + 邊界線（陣營色細虛線，與攻擊角框／選取黃框區分）
+  ctx.setLineDash([cell * 0.2, cell * 0.13]);
   for (let y = 0; y < BOARD; y++) for (let x = 0; x < BOARD; x++) {
     const owner = territoryOwner(s, x, y);
     if (owner === null) continue;
     const col = colorHex(s.players[owner].color);
     ctx.fillStyle = hexA(col, 0.16);
     ctx.fillRect(x * cell, y * cell, cell, cell);
-    ctx.strokeStyle = hexA(col, 0.95);
-    ctx.lineWidth = Math.max(2, cell * 0.07);
+    ctx.strokeStyle = hexA(col, 0.9);
+    ctx.lineWidth = Math.max(1.2, cell * 0.045);
     ctx.beginPath();
     if (territoryOwner(s, x, y - 1) !== owner) { ctx.moveTo(x * cell, y * cell + 1); ctx.lineTo((x + 1) * cell, y * cell + 1); }
     if (territoryOwner(s, x, y + 1) !== owner) { ctx.moveTo(x * cell, (y + 1) * cell - 1); ctx.lineTo((x + 1) * cell, (y + 1) * cell - 1); }
@@ -86,6 +87,7 @@ export function drawBoard(ctx, s, view) {
     if (territoryOwner(s, x + 1, y) !== owner) { ctx.moveTo((x + 1) * cell - 1, y * cell); ctx.lineTo((x + 1) * cell - 1, (y + 1) * cell); }
     ctx.stroke();
   }
+  ctx.setLineDash([]);
 
   // 圍棋星位（低調）
   ctx.fillStyle = 'rgba(10,16,30,0.45)';
@@ -122,10 +124,22 @@ export function drawBoard(ctx, s, view) {
   for (const b of s.bases) drawBase(ctx, s, b, cell, t, view.selectedBaseId === b.id);
 
   if (view.attackTargets) {
-    const a = 0.75 + Math.sin(t / 160) * 0.25;
+    // 可攻擊目標：閃爍紅色四角括號框（不是完整方框，與領地虛線／選取黃框區分）
+    const a = 0.7 + Math.sin(t / 160) * 0.3;
     ctx.strokeStyle = `rgba(255,64,48,${a})`;
     ctx.lineWidth = Math.max(2, cell * 0.09);
-    for (const tg of view.attackTargets) ctx.strokeRect(tg.x * cell + 2, tg.y * cell + 2, cell - 4, cell - 4);
+    ctx.lineCap = 'round';
+    const inset = Math.max(1.5, cell * 0.04), len = cell * 0.3;
+    for (const tg of view.attackTargets) {
+      const x0 = tg.x * cell + inset, y0 = tg.y * cell + inset;
+      const x1 = (tg.x + 1) * cell - inset, y1 = (tg.y + 1) * cell - inset;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + len); ctx.lineTo(x0, y0); ctx.lineTo(x0 + len, y0);
+      ctx.moveTo(x1 - len, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + len);
+      ctx.moveTo(x1, y1 - len); ctx.lineTo(x1, y1); ctx.lineTo(x1 - len, y1);
+      ctx.moveTo(x0 + len, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - len);
+      ctx.stroke();
+    }
   }
 
   const sorted = [...s.units].sort((a, b) => a.y - b.y);
@@ -134,7 +148,10 @@ export function drawBoard(ctx, s, view) {
   if (view.effects) for (const e of view.effects) drawEffect(ctx, e, cell, t);
 }
 
-function drawTerrainDetail(ctx, kind, x, y, c, gx, gy, t) {
+const terrainAt = (s, x, y) =>
+  (x < 0 || y < 0 || x >= BOARD || y >= BOARD) ? null : s.terrain[y][x];
+
+function drawTerrainDetail(ctx, s, kind, x, y, c, gx, gy, t) {
   const h = hash(gx, gy), h2 = hash(gy + 40, gx + 9);
   if (kind === 'forest') {
     // 菌林：紫色傘菇
@@ -153,22 +170,124 @@ function drawTerrainDetail(ctx, kind, x, y, c, gx, gy, t) {
     ell(ctx, x + c / 2, y + c / 2, c * 0.12, c * 0.08, '#7c5527');
     poly(ctx, [[x + c * 0.16, y + c * 0.2], [x + c * 0.24, y + c * 0.1], [x + c * 0.3, y + c * 0.22]], '#6e4d24');
   } else if (kind === 'mountain') {
-    poly(ctx, [[x + c * 0.5, y + c * 0.08], [x + c * 0.9, y + c * 0.88], [x + c * 0.1, y + c * 0.88]], '#454d68', Math.max(1, c * 0.04));
-    poly(ctx, [[x + c * 0.5, y + c * 0.08], [x + c * 0.9, y + c * 0.88], [x + c * 0.5, y + c * 0.88]], '#39415a');
-    poly(ctx, [[x + c * 0.5, y + c * 0.08], [x + c * 0.63, y + c * 0.34], [x + c * 0.5, y + c * 0.28], [x + c * 0.37, y + c * 0.34]], '#eef2ff');
+    // 山脈感：依相鄰山地連接山脊，峰高/峰位以 hash 錯落，不再每格同一個三角形。
+    const nM = terrainAt(s, gx, gy - 1) === 'mountain';
+    const sM = terrainAt(s, gx, gy + 1) === 'mountain';
+    const wM = terrainAt(s, gx - 1, gy) === 'mountain';
+    const eM = terrainAt(s, gx + 1, gy) === 'mountain';
+    const peakX = 0.36 + h * 0.28;          // 峰位左右錯落
+    const peakY = 0.06 + h2 * 0.16;         // 峰高錯落
+    const left = wM ? -0.06 : 0.06;         // 連到相鄰山格邊緣
+    const right = eM ? 1.06 : 0.94;
+    const baseY = sM ? 1.04 : 0.9;
+    const lwM = Math.max(1, c * 0.04);
+    // 後層山脊剪影（連續山地時左右延伸接鄰格）
+    poly(ctx, [[x + c * left, y + c * 0.82], [x + c * (peakX - 0.26), y + c * (peakY + 0.3)],
+               [x + c * peakX, y + c * peakY], [x + c * (peakX + 0.27), y + c * (peakY + 0.34)],
+               [x + c * right, y + c * 0.84], [x + c * right, y + c * baseY],
+               [x + c * left, y + c * baseY]], '#454d68', lwM);
+    // 前層受光面
+    poly(ctx, [[x + c * peakX, y + c * peakY], [x + c * (peakX + 0.27), y + c * (peakY + 0.34)],
+               [x + c * right, y + c * 0.84], [x + c * right, y + c * baseY],
+               [x + c * peakX, y + c * baseY]], '#39415a');
+    // 山脊連接線：往有相鄰山地的方向拉到格邊，邊點高度以共用邊 hash 決定，鄰格會接得上
+    const ridge = (ex, ey) => {
+      line(ctx, x + c * peakX, y + c * peakY, x + c * ex, y + c * ey, 'rgba(20,16,31,0.65)', Math.max(1.6, c * 0.07));
+      line(ctx, x + c * peakX, y + c * peakY, x + c * ex, y + c * ey, 'rgba(190,200,230,0.75)', Math.max(1, c * 0.035));
+    };
+    if (eM) ridge(1.02, 0.42 + hash(gx * 2 + 1, gy * 3) * 0.22);
+    if (wM) ridge(-0.02, 0.42 + hash((gx - 1) * 2 + 1, gy * 3) * 0.22);
+    if (nM) ridge(0.34 + hash(gx * 3, (gy - 1) * 2 + 1) * 0.32, -0.02);
+    if (sM) ridge(0.34 + hash(gx * 3, gy * 2 + 1) * 0.32, 1.02);
+    // 副峰（孤立或部分格子才有，增加錯落感）
+    if (!eM && !wM || h > 0.62) {
+      const sx = peakX < 0.5 ? 0.74 : 0.24, sy = 0.3 + h * 0.14;
+      poly(ctx, [[x + c * sx, y + c * sy], [x + c * (sx + 0.2), y + c * 0.88],
+                 [x + c * (sx - 0.2), y + c * 0.88]], '#4d5674', lwM);
+      poly(ctx, [[x + c * sx, y + c * sy], [x + c * (sx + 0.09), y + c * (sy + 0.17)],
+                 [x + c * sx, y + c * (sy + 0.12)], [x + c * (sx - 0.09), y + c * (sy + 0.17)]], '#dfe7fb');
+    }
+    // 主峰雪帽（峰越高雪帽越大）
+    const snow = 0.2 - peakY * 0.35;
+    poly(ctx, [[x + c * peakX, y + c * peakY], [x + c * (peakX + snow * 0.62), y + c * (peakY + snow)],
+               [x + c * peakX, y + c * (peakY + snow * 0.72)], [x + c * (peakX - snow * 0.62), y + c * (peakY + snow)]],
+      '#eef2ff');
   } else if (kind === 'water') {
-    const off = Math.sin(t / 800 + gx * 1.7 + gy) * c * 0.035;
-    ctx.strokeStyle = 'rgba(170,235,255,0.85)';
-    ctx.lineWidth = Math.max(1.2, c * 0.05);
+    // 河流感：通道連到相鄰水格邊緣，波紋沿流向；孤立水格呈現池塘。
+    const nW = terrainAt(s, gx, gy - 1) === 'water';
+    const sW = terrainAt(s, gx, gy + 1) === 'water';
+    const wW = terrainAt(s, gx - 1, gy) === 'water';
+    const eW = terrainAt(s, gx + 1, gy) === 'water';
+    const connected = nW || sW || wW || eW;
+    const off = Math.sin(t / 800 + gx * 1.7 + gy) * c * 0.03;
+    // 先壓暗整格，讓亮色通道浮出來形成河道
+    ctx.fillStyle = 'rgba(8,42,78,0.42)';
+    ctx.fillRect(x, y, c + 1, c + 1);
     ctx.lineCap = 'round';
-    for (const yy of [0.36, 0.62]) {
+    if (!connected) {
+      // 池塘：橢圓水面 + 岸邊亮圈 + 漣漪
+      ell(ctx, x + c / 2, y + c / 2, c * 0.42, c * 0.34, '#2270b8');
+      ell(ctx, x + c / 2, y + c / 2, c * 0.34, c * 0.26, '#2f8fd0');
       ctx.beginPath();
-      ctx.moveTo(x + c * 0.16, y + c * yy + off);
-      ctx.quadraticCurveTo(x + c * 0.38, y + c * (yy - 0.12) + off, x + c * 0.58, y + c * yy + off);
-      ctx.quadraticCurveTo(x + c * 0.74, y + c * (yy + 0.09) + off, x + c * 0.86, y + c * yy + off);
+      ctx.ellipse(x + c / 2, y + c / 2, c * 0.42, c * 0.34, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(170,235,255,0.55)';
+      ctx.lineWidth = Math.max(1, c * 0.035); ctx.stroke();
+      ctx.strokeStyle = 'rgba(190,245,255,0.85)';
+      ctx.lineWidth = Math.max(1.2, c * 0.045);
+      for (const yy of [0.42, 0.6]) {
+        ctx.beginPath();
+        ctx.moveTo(x + c * 0.3, y + c * yy + off);
+        ctx.quadraticCurveTo(x + c * 0.5, y + c * (yy - 0.09) + off, x + c * 0.7, y + c * yy + off);
+        ctx.stroke();
+      }
+    } else {
+      // 河道：粗筆觸從格心連到每個相鄰水格的邊緣中點（兩層，內層較亮）
+      const cxw = x + c / 2, cyw = y + c / 2;
+      const ends = [];
+      if (eW) ends.push([x + c + 1, cyw]);
+      if (wW) ends.push([x - 1, cyw]);
+      if (sW) ends.push([cxw, y + c + 1]);
+      if (nW) ends.push([cxw, y - 1]);
+      for (const [wdt, col] of [[0.62, '#1d6cae'], [0.42, '#2a86c8']]) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = c * wdt;
+        ctx.beginPath();
+        for (const [ex, ey] of ends) { ctx.moveTo(cxw, cyw); ctx.lineTo(ex, ey); }
+        ctx.stroke();
+        circ(ctx, cxw, cyw, c * wdt * 0.5, col);
+      }
+      // 波紋沿流向：橫向河畫橫波、縱向河畫縱波，轉彎/匯流處兩者都畫
+      ctx.strokeStyle = 'rgba(190,245,255,0.85)';
+      ctx.lineWidth = Math.max(1.2, c * 0.045);
+      if (eW || wW) {
+        for (const yy of [0.4, 0.6]) {
+          ctx.beginPath();
+          const x0 = wW ? 0.04 : 0.3, x1 = eW ? 0.96 : 0.7;
+          ctx.moveTo(x + c * x0, y + c * yy + off);
+          ctx.quadraticCurveTo(x + c * ((x0 + x1) / 2), y + c * (yy - 0.1) + off, x + c * x1, y + c * yy + off);
+          ctx.stroke();
+        }
+      }
+      if (nW || sW) {
+        for (const xx of [0.4, 0.6]) {
+          ctx.beginPath();
+          const y0 = nW ? 0.04 : 0.3, y1 = sW ? 0.96 : 0.7;
+          ctx.moveTo(x + c * xx + off, y + c * y0);
+          ctx.quadraticCurveTo(x + c * (xx - 0.1) + off, y + c * ((y0 + y1) / 2), x + c * xx + off, y + c * y1);
+          ctx.stroke();
+        }
+      }
+      // 非水鄰邊的岸線亮邊
+      ctx.strokeStyle = 'rgba(170,235,255,0.4)';
+      ctx.lineWidth = Math.max(1, c * 0.03);
+      ctx.beginPath();
+      if (!nW) { ctx.moveTo(x, y + 1); ctx.lineTo(x + c, y + 1); }
+      if (!sW) { ctx.moveTo(x, y + c - 1); ctx.lineTo(x + c, y + c - 1); }
+      if (!wW) { ctx.moveTo(x + 1, y); ctx.lineTo(x + 1, y + c); }
+      if (!eW) { ctx.moveTo(x + c - 1, y); ctx.lineTo(x + c - 1, y + c); }
       ctx.stroke();
     }
-    circ(ctx, x + c * (0.25 + h * 0.5), y + c * 0.8, c * 0.03, 'rgba(190,245,255,0.8)');
+    circ(ctx, x + c * (0.25 + h * 0.5), y + c * 0.8, c * 0.03, 'rgba(190,245,255,0.7)');
   } else {
     // 異星草原：草簇 + 發光孢子
     ctx.strokeStyle = 'rgba(16,70,44,0.75)';

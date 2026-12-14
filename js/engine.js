@@ -1,5 +1,5 @@
-// NovaTopia V0.2 — 純邏輯引擎（無 DOM，Node 可測）
-// 玩家與 AI 共用同一套 action：move / attack / attackBase / produce / tech / upgrade / teleport / endTurn
+// NovaTopia V0.3 — 純邏輯引擎（無 DOM，Node 可測）
+// 玩家與 AI 共用同一套 action：move / undoMove / attack / attackBase / produce / tech / upgrade / teleport / endTurn
 
 import { BOARD, UNITS, TECH_BY_ID, TERRAIN, DIFFICULTY } from './data.js';
 
@@ -61,11 +61,34 @@ function genRuins(rng, terrain) {
   return ruins;
 }
 
-function makeUnit(owner, type, x, y, fresh = false) {
+// 分配保證不與 state 內任何現有單位重複的 id（測試碼單位 id>=1000000 也算），並同步 nextId。
+export function allocUnitId(s = null) {
+  let id = nextId;
+  if (s && Array.isArray(s.units) && s.units.length)
+    id = Math.max(id, ...s.units.map(u => (Number.isFinite(u.id) ? u.id : 0) + 1));
+  nextId = id + 1;
+  return id;
+}
+
+// 修復重複／無效單位 id（舊存檔或舊版測試碼造成），回傳同一 state。
+export function repairDuplicateUnitIds(s) {
+  if (!s || !Array.isArray(s.units)) return s;
+  const seen = new Set();
+  let next = Math.max(1, ...s.units.map(u => (Number.isFinite(u.id) ? u.id : 0) + 1));
+  for (const unit of s.units) {
+    if (!Number.isFinite(unit.id) || seen.has(unit.id)) unit.id = next++;
+    seen.add(unit.id);
+  }
+  nextId = Math.max(nextId, next);
+  return s;
+}
+
+function makeUnit(owner, type, x, y, fresh = false, s = null) {
   const d = UNITS[type];
-  return { id: nextId++, owner, type, x, y, hp: d.hp, maxHp: d.hp,
+  return { id: allocUnitId(s), owner, type, x, y, hp: d.hp, maxHp: d.hp,
            shield: d.shield || 0, maxShield: d.shield || 0,
-           moved: fresh, attacked: fresh, fresh, lastHurtTurn: -9, vulnerable: 0 };
+           moved: fresh, attacked: fresh, fresh, lastHurtTurn: -9, vulnerable: 0,
+           prevMove: null };
 }
 
 export function createGame(opts = {}) {
@@ -116,6 +139,30 @@ export const baseAt = (s, x, y) => s.bases.find(b => b.x === x && b.y === y);
 export const hasTech = (s, pid, id) => s.players[pid].tech.includes(id);
 export const playerBases = (s, pid) => s.bases.filter(b => b.owner === pid);
 export const playerUnits = (s, pid) => s.units.filter(u => u.owner === pid);
+
+// 循環找下一個還沒移動的我方單位（fresh 新單位不算）。afterId 之後開始找、繞一圈；
+// 只有 afterId 自己符合時回傳它自己；完全沒有時回傳 null。
+export function nextUnmovedUnit(s, pid, afterId = null) {
+  const candidates = playerUnits(s, pid).filter(u => !u.moved && !u.fresh);
+  if (!candidates.length) return null;
+  if (afterId === null || afterId === undefined) return candidates[0];
+  const idx = s.units.findIndex(u => u.id === afterId);
+  if (idx < 0) return candidates[0];
+  for (let i = 1; i <= s.units.length; i++) {
+    const u = s.units[(idx + i) % s.units.length];
+    if (u.owner === pid && !u.moved && !u.fresh) return u;
+  }
+  return null;
+}
+export const unmovedUnitCount = (s, pid) =>
+  playerUnits(s, pid).filter(u => !u.moved && !u.fresh).length;
+
+// 移動撤銷是否可用：移動過、還沒攻擊、原位置沒被佔住。
+export function canUndoMove(s, u) {
+  return !!(u && u.prevMove && u.moved && !u.attacked
+    && (u.prevMove.x !== u.x || u.prevMove.y !== u.y)
+    && !unitAt(s, u.prevMove.x, u.prevMove.y));
+}
 
 export function baseIncome(s, b) {
   if (b.owner === null) return 0;
@@ -274,8 +321,18 @@ export function applyAction(s, pid, action) {
       if (u.moved) return err('單位已移動');
       const dist = reachable(s, u);
       if (!dist.has(action.x + ',' + action.y)) return err('移動範圍外');
+      const prev = { x: u.x, y: u.y };
       u.x = action.x; u.y = action.y; u.moved = true;
-      onEnterTile(s, u);
+      // 觸發遺跡獎勵／佔領基地的移動不可撤銷；其餘先記下原位置，攻擊前可回復重走。
+      u.prevMove = onEnterTile(s, u) ? null : prev;
+      return { ok: true };
+    }
+    case 'undoMove': {
+      const u = s.units.find(x => x.id === action.unitId && x.owner === pid);
+      if (!u) return err('單位不存在');
+      if (!canUndoMove(s, u)) return err('無法回復移動');
+      u.x = u.prevMove.x; u.y = u.prevMove.y;
+      u.moved = false; u.prevMove = null;
       return { ok: true };
     }
     case 'teleport': {
@@ -286,6 +343,7 @@ export function applyAction(s, pid, action) {
       const to = playerBases(s, pid).some(b => manhattan(b, action) <= 1);
       if (!from || !to || unitAt(s, action.x, action.y)) return err('傳送位置不合法');
       u.x = action.x; u.y = action.y;
+      u.prevMove = null; // 傳送不可撤銷
       if (!hasTech(s, pid, 'co_gate')) u.moved = true;
       else u.shield = Math.min(u.maxShield + 3, u.shield + 3);
       onEnterTile(s, u);
@@ -298,7 +356,7 @@ export function applyAction(s, pid, action) {
       if (u.attacked) return err('單位已攻擊');
       if (manhattan(u, t) > unitRange(s, u)) return err('射程外');
       if (!canHit(u.type, t.type)) return err('打不到該目標');
-      u.attacked = true;
+      u.attacked = true; u.prevMove = null; // 攻擊後不可撤銷移動
       const dmg = calcDamage(s, u, t);
       const antiShield = !!UNITS[u.type].antiShield;
       if (UNITS[u.type].splash) {
@@ -321,7 +379,7 @@ export function applyAction(s, pid, action) {
       if (!u || !b || b.owner === pid || b.owner === null) return err('目標不合法');
       if (u.attacked) return err('單位已攻擊');
       if (manhattan(u, b) > unitRange(s, u)) return err('射程外');
-      u.attacked = true;
+      u.attacked = true; u.prevMove = null; // 攻擊後不可撤銷移動
       let dmg = atkValue(s, u) * (u.hp / u.maxHp);
       if (UNITS[u.type].antiBuilding) dmg *= 2;
       b.hp -= dmg;
@@ -344,10 +402,10 @@ export function applyAction(s, pid, action) {
       if (!spot) return err('基地周圍沒有空位');
       p.crystals -= d.cost;
       b.producedTurn = s.turn;
-      const u = makeUnit(pid, action.unitType, spot.x, spot.y, true);
+      const u = makeUnit(pid, action.unitType, spot.x, spot.y, true, s);
       if (hasTech(s, pid, 'co_resonance') && u.maxShield > 0) { u.maxShield += 2; u.shield += 2; }
       s.units.push(u);
-      return { ok: true };
+      return { ok: true, unitId: u.id };
     }
     case 'tech': {
       const node = TECH_BY_ID[action.techId];
@@ -392,11 +450,14 @@ function spawnSpot(s, b, d) {
     && (d.air || TERRAIN[s.terrain[c.y][c.x]].cost !== Infinity));
 }
 
+// 回傳 true 表示這次進入格子觸發了事件（遺跡獎勵／佔領基地），該次移動不可撤銷。
 function onEnterTile(s, u) {
+  let triggered = false;
   // 遺跡獎勵
   const ruin = s.ruins.find(r => !r.taken && r.x === u.x && r.y === u.y);
   if (ruin && u.owner >= 0) {
     ruin.taken = true;
+    triggered = true;
     s.players[u.owner].crystals += ruin.amount;
     s.log.push({ turn: s.turn, pid: u.owner, text: `探索遺跡，獲得 ${ruin.amount} 星礦` });
   }
@@ -404,10 +465,12 @@ function onEnterTile(s, u) {
   const b = baseAt(s, u.x, u.y);
   if (b && b.owner === null && u.owner >= 0 && !UNITS[u.type].air) {
     b.owner = u.owner;
+    triggered = true;
     b.hp = Math.max(b.hp, Math.ceil(b.maxHp / 2));
     s.log.push({ turn: s.turn, pid: u.owner, text: b.core ? '佔領中央星核基地！' : '佔領一座中立基地' });
     checkElimination(s);
   }
+  return triggered;
 }
 
 function checkElimination(s) {
@@ -441,7 +504,7 @@ export function startTurn(s, pid) {
   const p = s.players[pid];
   p.crystals += income(s, pid);
   for (const u of playerUnits(s, pid)) {
-    u.moved = false; u.attacked = false; u.fresh = false;
+    u.moved = false; u.attacked = false; u.fresh = false; u.prevMove = null;
     if (u.vulnerable > 0) u.vulnerable -= 1;
     // 護盾回復：上回合沒受傷才回
     if (u.maxShield > 0 && s.turn - u.lastHurtTurn >= 2) {
@@ -463,6 +526,13 @@ export const serialize = s => JSON.stringify(s);
 export function deserialize(json) {
   const s = JSON.parse(json);
   if (!s || s.version !== 1 || !Array.isArray(s.units)) throw new Error('存檔格式不符');
-  nextId = Math.max(0, ...s.units.map(u => u.id)) + 1;
+  // 舊存檔若有重複 id（舊版測試碼撞號）直接修復，之後生產以 allocUnitId 保證不撞號。
+  repairDuplicateUnitIds(s);
+  for (const u of s.units) {
+    if (!u.prevMove || u.attacked
+        || !Number.isFinite(u.prevMove.x) || !Number.isFinite(u.prevMove.y))
+      u.prevMove = null;
+  }
+  nextId = Math.max(nextId, 0, ...s.units.map(u => u.id + 1));
   return s;
 }
